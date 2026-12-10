@@ -1,0 +1,169 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aurelia Residences | 360° Virtual Tour</title>
+
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:Arial,sans-serif;background:#17211c;color:white}
+#view{position:absolute;inset:0;cursor:grab}
+#view:active{cursor:grabbing}
+.header{position:absolute;top:25px;left:30px;z-index:2;pointer-events:none}
+.header h2{font-size:19px;letter-spacing:4px;font-weight:400}
+.header p{font-size:10px;letter-spacing:3px;color:#d5c5a0}
+.tabs{position:absolute;top:100px;left:50%;transform:translateX(-50%);z-index:3;display:flex;gap:10px}
+button{padding:13px 22px;border:1px solid #c4b18a;background:#17211cd9;color:white;cursor:pointer;letter-spacing:1px}
+button.active{background:#c4b18a;color:#17211c}
+.hint{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);z-index:2;background:#17211cdd;padding:12px 20px;font-size:10px;letter-spacing:2px;white-space:nowrap;pointer-events:none}
+#error{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:5;background:#17211c;padding:20px;text-align:center;max-width:90%;display:none;color:#fff}
+@media(max-width:600px){
+.header{left:15px;top:10px}
+.header h2{font-size:15px}
+.tabs{top:85px;width:100%;justify-content:center;gap:5px}
+.tabs button{padding:10px;font-size:9px}
+.hint{font-size:8px;bottom:12px}
+}
+</style>
+</head>
+
+<body>
+<div id="view"></div>
+
+<div class="header">
+<h2>AURELIA RESIDENCES</h2>
+<p>360° VIRTUAL EXPERIENCE</p>
+</div>
+
+<div class="tabs">
+<button id="living" class="active">LIVING ROOM</button>
+<button id="bedroom">MASTER BEDROOM</button>
+</div>
+
+<div class="hint">DRAG TO LOOK AROUND · SCROLL TO ZOOM</div>
+<div id="error"></div>
+
+<script type="module">
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const el = document.getElementById("view");
+const errorBox = document.getElementById("error");
+
+try {
+  const scene = new THREE.Scene();
+
+  const camera = new THREE.PerspectiveCamera(
+    75, window.innerWidth/window.innerHeight, 0.1, 1100
+  );
+  camera.position.set(0,0,0);
+
+  const renderer = new THREE.WebGLRenderer({antialias:true});
+  renderer.setSize(window.innerWidth,window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  el.appendChild(renderer.domElement);
+
+  const geometry = new THREE.SphereGeometry(500,64,48);
+  geometry.scale(-1,1,1);
+
+  const material = new THREE.MeshBasicMaterial({
+    color:0xffffff,
+    side:THREE.DoubleSide
+  });
+
+  const sphere = new THREE.Mesh(geometry,material);
+  scene.add(sphere);
+
+  const loader = new THREE.TextureLoader();
+
+  const rooms = {
+    living:"/images/living-room-360.jpg",
+    bedroom:"/images/bedroom-360.jpg"
+  };
+
+  function changeRoom(room) {
+    document.getElementById("living").classList.toggle("active",room==="living");
+    document.getElementById("bedroom").classList.toggle("active",room==="bedroom");
+
+    errorBox.style.display="none";
+
+    loader.load(
+      rooms[room],
+      texture => {
+        texture.colorSpace=THREE.SRGBColorSpace;
+        if(material.map) material.map.dispose();
+        material.map=texture;
+        material.needsUpdate=true;
+      },
+      undefined,
+      error => {
+        console.error("Panorama loading failed:",rooms[room],error);
+        errorBox.style.display="block";
+        errorBox.textContent="Could not load "+rooms[room]+". Check the image filename and location.";
+      }
+    );
+  }
+
+  document.getElementById("living").addEventListener("click",()=>changeRoom("living"));
+  document.getElementById("bedroom").addEventListener("click",()=>changeRoom("bedroom"));
+
+  let down=false,px=0,py=0,lon=0,lat=0;
+
+  el.addEventListener("pointerdown",e=>{
+    down=true;
+    px=e.clientX;
+    py=e.clientY;
+    el.setPointerCapture(e.pointerId);
+  });
+
+  el.addEventListener("pointerup",()=>down=false);
+  el.addEventListener("pointercancel",()=>down=false);
+
+  el.addEventListener("pointermove",e=>{
+    if(!down)return;
+    lon-=(e.clientX-px)*0.12;
+    lat+=(e.clientY-py)*0.12;
+    lat=Math.max(-85,Math.min(85,lat));
+    px=e.clientX;
+    py=e.clientY;
+  });
+
+  el.addEventListener("wheel",e=>{
+    camera.fov=Math.max(40,Math.min(90,camera.fov+e.deltaY*0.025));
+    camera.updateProjectionMatrix();
+  },{passive:true});
+
+  function animate(){
+    requestAnimationFrame(animate);
+    const phi=THREE.MathUtils.degToRad(90-lat);
+    const theta=THREE.MathUtils.degToRad(lon);
+
+    camera.lookAt(
+      Math.sin(phi)*Math.cos(theta),
+      Math.cos(phi),
+      Math.sin(phi)*Math.sin(theta)
+    );
+
+    renderer.render(scene,camera);
+  }
+
+  window.addEventListener("resize",()=>{
+    camera.aspect=window.innerWidth/window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth,window.innerHeight);
+  });
+
+  changeRoom("living");
+  animate();
+
+} catch(error) {
+  console.error(error);
+  errorBox.style.display="block";
+  errorBox.textContent="3D viewer failed to start. Check your browser console and internet connection.";
+}
+</script>
+</body>
+</html>
